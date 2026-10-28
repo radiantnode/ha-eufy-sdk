@@ -18,7 +18,6 @@ from .const import (
     DEFAULT_GO2RTC_RTSP_PORT,
     DOMAIN,
 )
-from .entity import device_offline
 from .preload import async_check_preload, on_battery_power
 from .snapshot_policy import snapshot_url
 
@@ -102,11 +101,21 @@ class EufySdkCamera(CoordinatorEntity["EufySdkDataUpdateCoordinator"], Camera):
 
     @property
     def available(self) -> bool:
-        """Available while the bridge still reports this camera and it isn't offline."""
+        """
+        Available while the bridge still reports this camera (and its view).
+
+        Not `device_offline` (elite01 local patch, 2026-10-27, rebased onto 0.7.0):
+        the cloud answered False now and then for both cameras at once while the
+        bridge's P2P stream to them worked, and one such poll hid the camera for
+        the whole poll interval (11 ten-minute blackouts in a day). 0.7.0 prefers
+        liveness facts, but a HomeBase camera's reachability rides the station's
+        control session, which this HomeBase drops silently, so staleness could
+        hide a streaming camera the same way. A camera that is really offline
+        fails to stream, which says so; the Online sensor still shows its view.
+        """
         return (
             super().available
             and self._sn in self.coordinator.data
-            and not device_offline(self.coordinator.data.get(self._sn))
             and (
                 self._view == 0
                 or any(
